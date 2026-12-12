@@ -28,12 +28,12 @@ jobs:
 
       - name: Build Module
         run: |
-        cd module
-        zip -r9 ../VPN-dns-ADsblock.zip . -x '*.git'
-        cd ..
-        unzip -l VPN-dns-ADsblock.zip | tail -n 3
+          cd module
+          zip -r9 ../VPN-dns-ADsblock.zip . -x '*.git'
+          cd ..
+          unzip -l VPN-dns-ADsblock.zip | tail -n 3
 
-      -uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: VPN-dns-ADsblock.zip
           path: VPN-dns-ADsblock.zip
