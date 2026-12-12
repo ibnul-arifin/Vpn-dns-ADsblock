@@ -17,7 +17,7 @@ jobs:
           sh -n module/server/buat_server_vpn.sh
           sh -n module/post-fs-data.sh
           sh -n module/service.sh
-          sh -n module/unistall.sh
+          sh -n module/uninstall.sh
           sh -n module/customize.sh
           sh -n module/action.sh
 
