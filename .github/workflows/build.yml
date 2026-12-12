@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ambil code Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Cek Sintaks Module
         run: |
@@ -21,7 +21,7 @@ jobs:
           sh -n module/customize.sh
           sh -n module/action.sh
 
-      - uses: actions/setup-java@v3
+      - uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -33,7 +33,7 @@ jobs:
           cd ..
           unzip -l VPN-dns-ADsblock.zip | tail -n 3
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: VPN-dns-ADsblock.zip
           path: VPN-dns-ADsblock.zip
