@@ -2,7 +2,7 @@ name: Build VPN dns ADsblock
 
 on:
   push:
-    branches:[ "main", "master"]
+    branches:[ "main" ]
   workflow_dispatch:
 
 jobs:
