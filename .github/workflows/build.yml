@@ -1,5 +1,5 @@
 name: Build VPN dns ADsblock
-
+        
 on:
   push:
     branches: [ "main", "master" ]
@@ -28,10 +28,10 @@ jobs:
 
       - name: Build Module
         run: |
+          VERSION=${GITHUB_REF_NAME: -dev}
           cd module
-          zip -r9 ../VPN-dns-ADsblock.zip . -x '*.git'
+          zip -r9 ../VPN-dns-ADsblock-${VERSION}.zip . -x '*.git'
           cd ..
-          unzip -l VPN-dns-ADsblock.zip | tail -n 3
 
       - uses: actions/upload-artifact@v6
         with:
@@ -39,3 +39,8 @@ jobs:
           path: VPN-dns-ADsblock.zip
           if-no-files-found: error
 
+      - name: Upload ke halaman Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: VPN-dns-ADsblock-*.zip
