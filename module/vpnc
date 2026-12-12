@@ -1,0 +1,365 @@
+#!/system/bin/sh
+# VPN bawaan: mesin sing-box (diunduh dari rilis resmi) + server WARP atau config .conf sendiri
+MODDIR=${0%/*}
+D=${DNSCTL_DATA:-/data/adb/dns_vpn}
+V=$D/vpn
+BIN=$V/sing-box
+VER=1.14.4
+IF=tun77
+NET=${DNSCTL_NET:-/sys/class/net}
+WAIT=${DNSCTL_WAIT:-2}
+mkdir -p $V; chmod 700 $V
+
+dl() {
+  if [ -n "$DNSCTL_DL" ]; then ${T:+timeout $T} $DNSCTL_DL "$@"; return; fi
+  CLASSPATH=$MODDIR/dl.dex ${T:+timeout $T} /system/bin/app_process /system/bin Dl "$@"
+}
+
+engine() {
+  [ -x $BIN ] && return 0
+  case "$(getprop ro.product.cpu.abi)" in
+    arm64*) a=android-arm64 ;; armeabi*) a=android-arm ;; x86_64) a=android-amd64 ;;
+    *) echo "CPU tidak didukung"; return 1 ;;
+  esac
+  echo "Mengunduh mesin VPN (sekali saja)..."
+  dl https://api.github.com/repos/SagerNet/sing-box/releases/tags/v$VER $V/rel.json || { echo "GAGAL: GitHub tidak bisa dihubungi"; return 1; }
+  u=$(grep -o "https://github\.com/SagerNet/sing-box/releases/download/v$VER/sing-box-$VER-$a\.tar\.gz" $V/rel.json | head -n1)
+  [ -n "$u" ] || { echo "GAGAL: file mesin tidak ditemukan"; return 1; }
+  rm -rf $V/x; mkdir $V/x
+  if dl "$u" $V/x/e.tgz && tar -xzf $V/x/e.tgz -C $V/x; then
+    f=$(find $V/x -type f -name sing-box | head -n1)
+    [ -n "$f" ] && mv $f $BIN && chmod 755 $BIN
+  fi
+  rm -rf $V/x $V/rel.json
+  [ -x $BIN ] && $BIN version >/dev/null 2>&1 || { rm -f $BIN; echo "GAGAL mengunduh mesin"; return 1; }
+}
+
+# daftar akun WARP gratis (tidak resmi), hasilnya file .conf biasa
+register() {
+  grep -q "^Reserved" $V/warp.conf 2>/dev/null && return 0
+  echo "Mendaftar server gratis..."
+  keys=$($BIN generate wg-keypair) || return 1
+  priv=$(echo "$keys" | awk '/PrivateKey/ {print $2}')
+  pub=$(echo "$keys" | awk '/PublicKey/ {print $2}')
+  printf '{"key":"%s","install_id":"","fcm_token":"","tos":"%s","model":"Android","serial_number":"","locale":"en_US","key_type":"curve25519","tunnel_type":"wireguard"}' \
+    "$pub" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" > $V/req.json
+  if ! dl post https://api.cloudflareclient.com/v0a5641/reg $V/req.json $V/reg.json; then
+    rm -f $V/req.json $V/reg.json; echo "GAGAL daftar: server menolak atau diblokir. Pakai config sendiri."; return 1
+  fi
+  r=$(tr -d '\\ \n' < $V/reg.json); rm -f $V/req.json $V/reg.json
+  peer=$(echo "$r" | grep -o '"public_key":"[^"]*"' | head -n1 | cut -d'"' -f4)
+  addr=$(echo "$r" | grep -o '"addresses":{[^}]*}' | head -n1)
+  v4=$(echo "$addr" | grep -o '"v4":"[^"]*"' | cut -d'"' -f4)
+  v6=$(echo "$addr" | grep -o '"v6":"[^"]*"' | cut -d'"' -f4)
+  cid=$(echo "$r" | grep -o '"client_id":"[^"]*"' | head -n1 | cut -d'"' -f4)
+  res=$(echo "$cid" | base64 -d 2>/dev/null | od -An -tu1 | awk 'NF==3 {print $1","$2","$3}')
+  [ -n "$peer" ] && [ -n "$v4" ] || { echo "GAGAL daftar: jawaban server tidak dikenali"; return 1; }
+  cat > $V/warp.conf <<EOF
+[Interface]
+PrivateKey = $priv
+Address = $v4/32${v6:+, $v6/128}
+[Peer]
+PublicKey = $peer
+Endpoint = 162.159.192.1:2408
+Reserved = ${res:-0,0,0}
+EOF
+  chmod 600 $V/warp.conf
+}
+
+# val FILE KUNCI : nilai pertama dari file .conf
+val() { tr -d '\r' < $1 | sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" | head -n1 | sed 's/[[:space:]]*$//'; }
+safe() { case "$1" in *[!A-Za-z0-9+/=.:,_\ \[\]-]*) return 1 ;; esac; }
+list() { echo "$1" | tr ',' '\n' | tr -d ' ' | grep -v '^$' | sed 's/.*/"&"/' | paste -sd, -; }
+
+# mkconf FILE.conf PORT AUTO_REDIRECT
+mkconf() {
+  priv=$(val $1 PrivateKey); addr=$(val $1 Address); pub=$(val $1 PublicKey)
+  psk=$(val $1 PresharedKey); ep=$(val $1 Endpoint); mtu=$(val $1 MTU)
+  for x in "$priv" "$addr" "$pub" "$psk" "$ep" "$mtu"; do safe "$x" || return 1; done
+  [ -n "$priv" ] && [ -n "$addr" ] && [ -n "$pub" ] && [ -n "$ep" ] || return 1
+  host=${ep%:*}; host=${host#\[}; host=${host%\]}; port=${2:-${ep##*:}}
+  case "$port" in ''|*[!0-9]*) return 1 ;; esac
+  case "$mtu" in ''|*[!0-9]*) mtu=1280 ;; esac
+  extra=; [ -n "$psk" ] && extra="\"pre_shared_key\": \"$psk\","
+  res=$(val $1 Reserved)
+  case "$res" in *[!0-9,]*) res= ;; esac
+  [ -n "$res" ] && [ "$res" != 0,0,0 ] && extra="$extra \"reserved\": [$res],"
+  write_config "{ \"type\": \"wireguard\", \"tag\": \"wg\", \"mtu\": $mtu,
+    \"address\": [ $(list "$addr") ], \"private_key\": \"$priv\",
+    \"peers\": [ { \"address\": \"$host\", \"port\": $port, \"public_key\": \"$pub\", $extra
+      \"allowed_ips\": [ \"0.0.0.0/0\", \"::/0\" ], \"persistent_keepalive_interval\": 25 } ] }" $mtu $3
+}
+
+write_config() {
+  cat > $V/config.json <<EOF
+{
+  "log": { "level": "warn" },
+  "dns": { "servers": [
+    { "type": "tls", "tag": "remote", "server": "1.1.1.1", "detour": "wg" },
+    { "type": "udp", "tag": "boot", "server": "1.1.1.1" } ],
+    "final": "remote" },
+  "endpoints": [ $1 ],
+  "inbounds": [ { "type": "tun", "tag": "tun-in", "interface_name": "$IF", "mtu": $2,
+    "address": [ "172.19.0.1/30", "fdfe:dcba:9876::1/126" ], "auto_route": true, "auto_redirect": $3 } ],
+  "outbounds": [ { "type": "direct", "tag": "direct" } ],
+  "route": { "rules": [ { "action": "sniff" }, { "protocol": "dns", "action": "hijack-dns" },
+      { "ip_is_private": true, "outbound": "direct" } ],
+    "final": "wg", "auto_detect_interface": true, "default_domain_resolver": "boot" }
+}
+EOF
+  chmod 600 $V/config.json
+}
+
+# ---------- VPN Gate: server relawan gratis (Universitas Tsukuba), OpenVPN ----------
+GATE=www.vpngate.net/api/iphone/
+gatefetch() {
+  if [ "$1" != refresh ] && [ -s $V/gate.csv ] && [ -z "$(find $V/gate.csv -mmin +30 2>/dev/null)" ]; then return 0; fi
+  rm -f $V/gate.new
+  T=25 dl https://$GATE $V/gate.new >/dev/null 2>&1 || T=25 dl plain http://$GATE $V/gate.new >/dev/null 2>&1
+  if grep -q '^#HostName' $V/gate.new 2>/dev/null; then mv $V/gate.new $V/gate.csv
+  else rm -f $V/gate.new; [ -s $V/gate.csv ]; fi
+}
+
+# KODE|jumlah server|kecepatan tertinggi (Mbps)
+gatelist() {
+  gatefetch "$1" || return 1
+  tr -d '\r' < $V/gate.csv | awk -F, '!/^[*#]/ && NF>=15 && $7 ~ /^[A-Z][A-Z]$/ { n[$7]++; if ($5+0 > m[$7]) m[$7]=$5+0 }
+    END { for (c in n) printf "%s|%d|%d\n", c, n[c], m[c]/1000000 }' | sort -t'|' -k2,2nr -k1,1
+}
+
+# pilih sampai 6 server terbaik satu negara
+gatepick() {
+  tr -d '\r' < $V/gate.csv | awk -F, -v cc=$1 '$7==cc && NF>=15 { print $3, $NF }' | sort -rn | head -n 6 | awk '{print $2}' > $V/pick
+  [ -s $V/pick ]
+}
+
+pem() { sed -n "/^<$1>/,/^<\/$1>/p" $V/node.ovpn | grep -v '^<' | grep -E '^[A-Za-z0-9+/= -]+$' | awk '{printf "%s\"%s\"", (NR>1?",":""), $0}'; }
+
+# mkovpn NOMOR : bangun config dari server ke-NOMOR
+mkovpn() {
+  sed -n "$1p" $V/pick | base64 -d 2>/dev/null | tr -d '\r' > $V/node.ovpn
+  proto=$(awk '$1=="proto" {print $2; exit}' $V/node.ovpn)
+  host=$(awk '$1=="remote" {print $2; exit}' $V/node.ovpn)
+  port=$(awk '$1=="remote" {print $3; exit}' $V/node.ovpn)
+  cipher=$(awk '$1=="cipher" {print $2; exit}' $V/node.ovpn)
+  auth=$(awk '$1=="auth" {print $2; exit}' $V/node.ovpn)
+  case "$proto" in tcp*) net=tcp ;; *) net=udp ;; esac
+  case "$host" in ''|*[!A-Za-z0-9.-]*) return 1 ;; esac
+  case "$port" in ''|*[!0-9]*) return 1 ;; esac
+  case "$cipher" in *[!A-Z0-9-]*) return 1 ;; '') cipher=AES-128-CBC ;; esac
+  case "$auth" in *[!A-Z0-9-]*) return 1 ;; '') auth=SHA1 ;; esac
+  ca=$(pem ca); crt=$(pem cert); key=$(pem key)
+  [ -n "$ca" ] || return 1
+  client=; [ -n "$crt" ] && [ -n "$key" ] && client=", \"client_certificate\": [$crt], \"client_key\": [$key]"
+  write_config "{ \"type\": \"openvpn-client\", \"tag\": \"wg\", \"mode\": \"tls\",
+    \"server\": \"$host\", \"server_port\": $port, \"network\": \"$net\",
+    \"username\": \"vpn\", \"password\": \"vpn\",
+    \"tls\": { \"certificate\": [$ca]$client },
+    \"data_ciphers\": [\"AES-256-GCM\", \"AES-128-GCM\", \"$cipher\"], \"data_ciphers_fallback\": \"$cipher\",
+    \"auth\": \"$auth\", \"mtu\": 1500 }" 1400 false
+}
+
+running() {
+  p=$(cat $V/pid 2>/dev/null); [ -n "$p" ] || return 1
+  grep -q sing-box /proc/$p/cmdline 2>/dev/null
+}
+
+stop() {
+  if running; then
+    p=$(cat $V/pid); kill $p 2>/dev/null; i=0
+    while running && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done
+    running && kill -9 $p 2>/dev/null
+  fi
+  rm -f $V/pid
+}
+
+# ambil jejak lewat alamat IP (tidak bergantung DNS)
+trace() {
+  rm -f $V/trace
+  T=${DNSCTL_T:-6} dl https://1.1.1.1/cdn-cgi/trace $V/trace >/dev/null 2>&1
+}
+myip() { sed -n 's/^ip=//p' $V/trace 2>/dev/null; }
+
+# lalu lintas benar-benar lewat terowongan?
+verify() {
+  trace || return 1
+  if [ "$1" = warp ]; then grep -qE '^warp=(on|plus)' $V/trace
+  else [ -z "$before" ] || [ "$(myip)" != "$before" ]; fi
+}
+
+cancelled() { [ -f $V/cancel ]; }
+
+# attempt SUMBER PORT REDIRECT
+attempt() {
+  port=$2; [ $port = asli ] && port=
+  case $1 in
+    gate-*) label="server ke-$port"; mkovpn $port || return 1 ;;
+    *) mkconf "$conf" "$port" $3 || { echo "GAGAL: file config tidak valid"; return 2; }; label=${port:+port $port} ;;
+  esac
+  $BIN check -c $V/config.json >$V/engine.log 2>&1 || { echo "GAGAL: config ditolak mesin"; tail -n 3 $V/engine.log; return 2; }
+  cancelled && return 2
+  echo "Menyambung${label:+ $label}..."
+  nohup $BIN run -c $V/config.json -D $V >$V/engine.log 2>&1 &
+  echo $! > $V/pid
+  sleep $WAIT
+  tries=1; case $1 in gate-*) tries=3 ;; esac
+  while [ $tries -gt 0 ] && running && ! cancelled; do
+    verify $1 && ! cancelled && return 0
+    tries=$((tries - 1)); [ $tries -gt 0 ] && sleep $WAIT
+  done
+  # simpan alasan gagal untuk diagnosis
+  if running; then echo "  tidak ada jawaban"; else echo "  mesin berhenti: $(tail -n 1 $V/engine.log | cut -c1-160)"; fi
+  cp $V/engine.log $V/last-error.log
+  stop
+  return 1
+}
+
+connect() {
+  src=${1:-warp}
+  case $src in
+    warp) conf=$V/warp.conf ;;
+    [A-Z][A-Z]) conf=$V/c/$src.conf ;;
+    gate-[A-Z][A-Z]) conf= ;;
+    custom) conf=$V/custom.conf ;;
+    *) echo "Pilihan: warp atau custom"; return 1 ;;
+  esac
+  stop; rm -f $V/auto
+  other=$(ls $NET 2>/dev/null | grep -E '^(tun|wg|ppp)[0-9]' | head -n1)
+  [ -z "$other" ] || { echo "GAGAL: VPN lain masih aktif ($other). Matikan dulu."; return 1; }
+  [ $src != warp ] && [ -n "$conf" ] && [ ! -s $conf ] && { echo "Belum ada server $src. Tambahkan kodenya dulu."; return 1; }
+  engine || return 1
+  cancelled && return 1
+  [ $src = warp ] && { register || return 1; }
+  case $src in gate-*)
+    echo "Mengambil daftar server..."
+    gatefetch && gatepick ${src#gate-} || { echo "GAGAL: tidak ada server ${src#gate-}. Coba ganti DNS atau negara lain."; return 1; } ;;
+  esac
+  before=; trace && before=$(myip)
+  if [ $src = warp ]; then plan="2408:false 500:false 4500:false 1701:false 2408:true"
+  elif [ -z "$conf" ]; then plan=; n=1; while [ $n -le $(wc -l < $V/pick) ]; do plan="$plan $n:false"; n=$((n + 1)); done
+  else plan="asli:false asli:true"; fi
+  # cara yang terakhir berhasil dicoba paling dulu
+  best=$(cat $V/best.$src 2>/dev/null)
+  [ -n "$best" ] && case " $plan " in *" $best "*) plan="$best $(echo "$plan" | sed "s/$best//")" ;; esac
+  for step in $plan; do
+    attempt $src ${step%:*} ${step#*:}
+    case $? in
+      0) echo $src > $V/auto; [ -n "$conf" ] && echo $step > $V/best.$src; echo $src > $V/last; echo "TERSAMBUNG"; return 0 ;;
+      2) break ;;
+    esac
+    cancelled && break
+  done
+  stop
+  if cancelled; then echo "Dibatalkan"; else echo "GAGAL tersambung. Internet dikembalikan seperti semula."; fi
+  return 1
+}
+
+# apakah proses penyambungan masih hidup
+busy() {
+  [ -d $V/lock ] || return 1
+  p=$(cat $V/lock/pid 2>/dev/null)
+  [ -z "$p" ] && return 0
+  [ -d /proc/$p ] && return 0
+  rm -rf $V/lock; return 1
+}
+
+# salin .conf WireGuard terbaru dari folder Download
+import() {
+  f=$(ls -t ${DNSCTL_SD:-/sdcard/Download}/*.conf 2>/dev/null | head -n1)
+  [ -n "$f" ] || { echo "Tidak ada file .conf di folder Download"; return 1; }
+  grep -q 'PrivateKey' "$f" && grep -q 'Endpoint' "$f" || { echo "Bukan config WireGuard"; return 1; }
+  cp "$f" $V/custom.conf; chmod 600 $V/custom.conf
+  echo "Config diimpor: ${f##*/}"
+}
+
+# add "SG:base64" : kode dari buat_server_vpn.sh
+add() {
+  code=$(echo "$1" | tr -d ' \r\n')
+  cc=${code%%:*}; data=${code#*:}
+  case "$cc" in [A-Z][A-Z]) ;; *) echo "Kode tidak valid"; return 1 ;; esac
+  case "$data" in ''|*[!A-Za-z0-9+/=]*) echo "Kode tidak valid"; return 1 ;; esac
+  mkdir -p $V/c
+  echo "$data" | base64 -d > $V/c/new 2>/dev/null
+  if grep -q '^PrivateKey' $V/c/new && grep -q '^Endpoint' $V/c/new; then
+    mv $V/c/new $V/c/$cc.conf; chmod 600 $V/c/$cc.conf; rm -f $V/best.$cc; echo "Server $cc ditambahkan"
+  else rm -f $V/c/new; echo "Kode tidak lengkap, salin ulang seluruhnya"; return 1; fi
+}
+
+# pemberitahuan Android, supaya hasil kelihatan walau tampilan sudah ditutup
+notify() {
+  c="cmd notification post -S bigtext -t '$1' dnsvpn '$2'"
+  su -lp 2000 -c "$c" >/dev/null 2>&1 || sh -c "$c" >/dev/null 2>&1
+}
+
+# jalankan penyambungan lepas dari layar yang memanggil
+background() {
+  rm -f $V/cancel
+  echo "Menyiapkan..." > $V/vpn.log
+  s=; command -v setsid >/dev/null 2>&1 && s=setsid
+  nohup $s sh $MODDIR/vpnc run "$1" >> $V/vpn.log 2>&1 &
+}
+
+# sekali klik: cara terakhir yang berhasil, lalu server gratis, lalu 3 negara tercepat
+smart() {
+  other=$(ls $NET 2>/dev/null | grep -E '^(tun|wg|ppp)[0-9]' | head -n1)
+  if [ -n "$other" ] && ! running; then echo "GAGAL: VPN lain masih aktif ($other). Matikan dulu."; return 1; fi
+  tried=' '
+  for s in $(cat $V/last 2>/dev/null) warp; do
+    case "$tried" in *" $s "*) continue ;; esac
+    tried="$tried$s "
+    connect $s && return 0
+    cancelled && return 1
+  done
+  engine || return 1
+  echo "Mencoba server negara lain..."
+  for s in $(gatelist | sort -t'|' -k3,3nr | head -n 3 | sed 's/|.*//; s/^/gate-/'); do
+    case "$tried" in *" $s "*) continue ;; esac
+    connect $s && return 0
+    cancelled && return 1
+  done
+  return 1
+}
+
+valid() { case "$1" in auto|warp|custom|[A-Z][A-Z]|gate-[A-Z][A-Z]) return 0 ;; esac; return 1; }
+
+case "$1" in
+  want) valid "$2" && echo "$2" > $V/want ;;
+  toggle)
+    if busy || running; then
+      touch $V/cancel; stop; rm -f $V/auto
+      notify "VPN diputus" "Internet kembali biasa"; echo "VPN diputus"
+    else
+      s=$(cat $V/want 2>/dev/null); valid "$s" || s=auto
+      background $s
+      notify "VPN" "Menyambungkan di belakang layar..."; echo "Menyambungkan di belakang layar..."
+    fi ;;
+  on|run)
+    busy && { echo "Masih diproses"; exit 1; }
+    mkdir $V/lock 2>/dev/null || exit 1
+    echo $$ > $V/lock/pid; rm -f $V/cancel
+    if [ "$2" = auto ]; then smart; else connect "$2"; fi
+    rc=$?
+    if [ $rc = 0 ]; then
+      cc=$(sed -n 's/^loc=\([A-Z][A-Z]\)$/\1/p' $V/trace 2>/dev/null)
+      notify "VPN tersambung" "Negara: ${cc:-tidak diketahui}"
+    elif ! cancelled; then notify "VPN gagal" "Buka module untuk melihat alasannya"; fi
+    rm -rf $V/lock; echo SELESAI; exit $rc ;;
+  start)
+    valid "$2" || exit 1
+    busy && { echo "Masih diproses"; exit 1; }
+    echo "$2" > $V/want
+    background "$2"
+    echo "Menyambungkan..." ;;
+  gate) gatelist "$2" ;;
+  add) add "$2" ;;
+  del) case "$2" in [A-Z][A-Z]) rm -f $V/c/$2.conf $V/best.$2; echo "Server $2 dihapus" ;; esac ;;
+  countries) ls $V/c 2>/dev/null | sed -n 's/\.conf$//p' ;;
+  off) touch $V/cancel; stop; rm -f $V/auto; echo "VPN diputus" ;;
+  import) import ;;
+  log) tail -n 6 $V/vpn.log 2>/dev/null ;;
+  state)
+    if busy && [ ! -f $V/cancel ]; then echo "connecting"
+    elif running; then echo "on"; sed -n 's/^loc=/loc=/p; s/^ip=/ip=/p' $V/trace 2>/dev/null
+    else echo "off"; fi ;;
+  *) echo "vpnc on warp|custom | off | import | state | log" ;;
+esac

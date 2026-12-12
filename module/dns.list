@@ -1,0 +1,19 @@
+adguard|dns.adguard-dns.com|AdGuard - blokir iklan
+adguard-family|family.adguard-dns.com|AdGuard Family - iklan + dewasa
+adguard-bebas|unfiltered.adguard-dns.com|AdGuard - tanpa filter
+bebas|dns.bebasid.com|BebasDNS (Indonesia) - blokir iklan
+bebas-bersih|unfiltered.dns.bebasid.com|BebasDNS - tanpa filter
+bebas-aman|security.dns.bebasid.com|BebasDNS - anti malware
+bebas-family|family.dns.bebasid.com|BebasDNS - keluarga
+cloudflare|one.one.one.one|Cloudflare - cepat, tanpa filter
+cloudflare-aman|security.cloudflare-dns.com|Cloudflare - anti malware
+cloudflare-family|family.cloudflare-dns.com|Cloudflare - keluarga
+google|dns.google|Google - tanpa filter
+quad9|dns.quad9.net|Quad9 - anti malware
+controld|p0.freedns.controld.com|Control D - tanpa filter
+controld-malware|p1.freedns.controld.com|Control D - anti malware
+controld-ads|p2.freedns.controld.com|Control D - blokir iklan
+controld-sosmed|p3.freedns.controld.com|Control D - iklan + sosmed
+opendns|dns.opendns.com|OpenDNS
+cleanbrowsing|security-filter-dns.cleanbrowsing.org|CleanBrowsing - anti malware
+cleanbrowsing-family|family-filter-dns.cleanbrowsing.org|CleanBrowsing - keluarga

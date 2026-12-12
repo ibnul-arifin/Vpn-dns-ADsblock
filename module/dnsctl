@@ -1,0 +1,168 @@
+#!/system/bin/sh
+# Pengendali: DNS, anti iklan, VPN
+MODDIR=${0%/*}
+D=${DNSCTL_DATA:-/data/adb/dns_vpn}
+URL=https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
+mkdir -p $D
+# ping bawaan Android; ping milik busybox tidak bisa menerjemahkan nama di Android
+[ -z "$PING" ] && { PING=ping; [ -x /system/bin/ping ] && PING=/system/bin/ping; }
+TMPD=${DNSCTL_TMP:-/data/local/tmp}
+
+get() { settings get global "$1" 2>/dev/null; }
+
+backup() {
+  [ -f $D/orig ] && return
+  echo "$(get private_dns_mode)|$(get private_dns_specifier)" > $D/orig
+}
+
+# set_dns MODE [HOST]
+set_dns() {
+  if [ -n "$2" ] && [ "$2" != null ]; then settings put global private_dns_specifier "$2"; fi
+  if [ -z "$1" ] || [ "$1" = null ]; then settings delete global private_dns_mode >/dev/null
+  else settings put global private_dns_mode "$1"; fi
+}
+
+# true bila nama domain bisa diterjemahkan
+resolves() {
+  for h in example.com google.com wikipedia.org; do
+    $PING -c 1 -W 3 $h 2>/dev/null | grep -q '^PING' && return 0
+  done
+  return 1
+}
+
+apply_host() {
+  case "$1" in
+    ''|*[!A-Za-z0-9.-]*|-*) echo "Hostname tidak valid"; return 1 ;;
+  esac
+  backup
+  old_mode=$(get private_dns_mode); old_host=$(get private_dns_specifier)
+  was_ok=0; resolves && was_ok=1
+  set_dns hostname "$1"
+  ok=0; i=0
+  while [ $i -lt 4 ]; do
+    sleep ${DNSCTL_WAIT:-3}
+    resolves && { ok=1; break; }
+    i=$((i + 1))
+  done
+  if [ $was_ok = 1 ] && [ $ok = 0 ]; then
+    set_dns "$old_mode" "$old_host"
+    echo "GAGAL: $1 tidak bisa dipakai di jaringan ini. DNS lama dikembalikan."
+    return 1
+  fi
+  echo "DNS aktif: $1"
+}
+
+host_of() { grep "^$1|" $MODDIR/$2 | head -n1 | cut -d'|' -f2; }
+
+build() {
+  tmp=$D/hosts.tmp
+  if [ "$(cat $D/adblock 2>/dev/null)" = on ] && [ -s $D/hosts.list ]; then
+    # whitelist: hapus domain yang namanya persis sama
+    awk 'FILENAME==ARGV[1] { sub(/\r$/,""); if ($1 != "") w[$1]=1; next } !($2 in w)' \
+      $D/whitelist.txt $D/hosts.list > $tmp
+    awk '{ sub(/\r$/,""); if ($1 != "") print "0.0.0.0 " $1 }' $D/blacklist.txt >> $tmp
+  else
+    printf '127.0.0.1 localhost\n::1 ip6-localhost\n' > $tmp
+  fi
+  # tulis di tempat (inode tetap) supaya bind mount langsung ikut berubah
+  cat $tmp > $D/hosts && rm -f $tmp
+  chmod 644 $D/hosts
+}
+
+# unduh lewat HTTPS dengan sertifikat diperiksa (wget busybox tidak memeriksa)
+fetch() {
+  if [ -n "$DNSCTL_DL" ]; then $DNSCTL_DL "$1" "$2"; return; fi
+  CLASSPATH=$MODDIR/dl.dex /system/bin/app_process /system/bin Dl "$1" "$2" && return 0
+  command -v curl >/dev/null 2>&1 && curl -fsSL --proto '=https' --max-time 600 "$1" -o "$2"
+}
+
+installed() { pm path "$1" >/dev/null 2>&1; }
+
+is_magisk() { [ ! -e ${DNSCTL_ADB:-/data/adb}/ksud ] && [ ! -e ${DNSCTL_ADB:-/data/adb}/apd ]; }
+
+install_one() {
+  p=io.github.a13e300.ksuwebui
+  [ "$1" = webui ] || { echo "$1: tidak dikenal"; return 1; }
+  installed $p && { echo "webui: sudah terpasang"; touch $D/done_webui; return 0; }
+  m=$TMPD/dnsvpn_meta; f=$TMPD/dnsvpn_webui.apk; rm -f $m
+  fetch https://api.github.com/repos/5ec1cff/KsuWebUIStandalone/releases/latest $m
+  u=$(grep -o 'https://github\.com/5ec1cff/KsuWebUIStandalone/releases/download/[^"]*\.apk' $m 2>/dev/null | head -n1)
+  if [ -z "$u" ] || ! fetch "$u" $f || [ "$(head -c 2 $f 2>/dev/null)" != PK ]; then
+    rm -f $f; echo "webui: GAGAL mengunduh"; return 1
+  fi
+  r=$(pm install -r $f 2>&1); rm -f $f
+  if installed $p; then echo "webui: BERHASIL"; touch $D/done_webui
+  else echo "webui: GAGAL memasang ($r)"; return 1; fi
+}
+
+# semua paket yang bisa dipasang otomatis
+auto_list() { is_magisk && echo webui; }
+
+install_run() {
+  # kunci agar tidak ada dua pemasangan sekaligus
+  mkdir $D/lock 2>/dev/null || { echo "Pemasangan lain masih berjalan"; return 1; }
+  rc=0
+  case "$1" in
+    all) for k in $(auto_list); do install_one $k || rc=1; done ;;
+    auto) # hanya yang belum pernah terpasang, supaya aplikasi yang kamu hapus tidak kembali
+      for k in $(auto_list); do [ -f $D/done_$k ] || install_one $k || rc=1; done ;;
+    *) install_one "$1" || rc=1 ;;
+  esac
+  rm -f $TMPD/dnsvpn_meta; rmdir $D/lock
+  echo "SELESAI"
+  return $rc
+}
+
+mounted() { cmp -s $D/hosts ${DNSCTL_HOSTS:-/system/etc/hosts}; }
+
+case "$1" in
+  dns)
+    h=$(host_of "$2" dns.list)
+    [ -n "$h" ] || { echo "Preset tidak ada. Lihat: dnsctl list"; exit 1; }
+    apply_host "$h" ;;
+  custom) apply_host "$2" ;;
+  auto) backup; set_dns opportunistic; echo "DNS: otomatis" ;;
+  off) backup; set_dns off; echo "Private DNS dimatikan" ;;
+  restore)
+    [ -f $D/orig ] || { echo "Belum ada perubahan DNS"; exit 0; }
+    IFS='|' read -r m h < $D/orig
+    set_dns "$m" "$h"; echo "DNS awal dikembalikan" ;;
+  ping)
+    h=$(host_of "$2" dns.list); [ -n "$h" ] || exit 1
+    ms=$($PING -c 3 -W 2 $h 2>/dev/null | awk -F/ '/min\/avg/ {print $5}')
+    echo "${ms:-tidak terjawab}" ;;
+  adblock)
+    case "$2" in on|off) echo "$2" > $D/adblock; build; echo "Anti iklan: $2" ;; *) echo "adblock on|off"; exit 1 ;; esac ;;
+  allow|block)
+    case "$2" in ''|*[!A-Za-z0-9._-]*) echo "Domain tidak valid"; exit 1 ;; esac
+    f=$D/whitelist.txt; [ "$1" = block ] && f=$D/blacklist.txt
+    echo "$2" >> $f; build; echo "$1: $2" ;;
+  update)
+    if fetch $URL $D/new && [ "$(grep -c '^0\.0\.0\.0 ' $D/new)" -gt 1000 ]; then
+      mv -f $D/new $D/hosts.list; build; echo "Daftar iklan diperbarui"
+    else rm -f $D/new; echo "Gagal memperbarui, daftar lama tetap dipakai"; exit 1; fi ;;
+  build) build ;;
+  vpn) shift; sh $MODDIR/vpnc "$@" ;;
+  status)
+    echo "dns_mode=$(get private_dns_mode)"
+    echo "dns_host=$(get private_dns_specifier)"
+    echo "adblock=$(cat $D/adblock 2>/dev/null)"
+    if mounted; then echo "mounted=1"; else echo "mounted=0"; fi
+    echo "blocked=$(grep -c '^0\.0\.0\.0 ' $D/hosts 2>/dev/null)" ;;
+  install) install_run "$2" ;;
+  name)
+    case "$2" in
+      get) cat $D/title 2>/dev/null ;;
+      set) case "$3" in ''|*[!A-Za-z0-9\ ._!-]*) echo "Nama tidak valid"; exit 1 ;; esac
+        echo "$3" > $D/title; echo "Nama disimpan" ;;
+    esac ;;
+  vpnstate)
+    v=$(ls ${DNSCTL_NET:-/sys/class/net} 2>/dev/null | grep -E '^(tun|wg|ppp)[0-9]' | head -n1)
+    echo "vpn=${v:-off}" ;;
+  check)
+    case "$2" in ''|-*|*[!A-Za-z0-9._-]*) echo "invalid"; exit 1 ;; esac
+    ip=$($PING -c 1 -W 3 "$2" 2>/dev/null | sed -n '1s/^PING [^(]*(\([^)]*\)).*/\1/p')
+    case "$ip" in '') echo "fail" ;; 0.0.0.0|127.*|::|::1) echo "blocked" ;; *) echo "ok $ip" ;; esac ;;
+  list) cat $MODDIR/dns.list ;;
+  *) echo "dnsctl dns <preset> | custom <host> | auto | off | restore | ping <preset> | adblock on|off | allow <domain> | block <domain> | update | vpn on warp|custom | vpn off | vpn import | status | list" ;;
+esac

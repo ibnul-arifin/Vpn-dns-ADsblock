@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DNS VPN</title>
+<style>
+@font-face{font-family:head;src:url(font.woff2)}
+:root{--ink:#fff6e8;--bg:#120a1f;--card:#1e1233;--line:#3b2560;--pink:#ff3d81;--orange:#ff9d2e;--green:#5dff9b;--cyan:#38e1ff;--mute:#b6a6d4}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding-bottom:24px;overflow-x:hidden}
+.head,h1,h2,.big,button.tile b,#banner{font-family:head,Impact,sans-serif;font-weight:400;letter-spacing:.5px}
+main{max-width:520px;margin:auto}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;cursor:pointer}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cyan)}
+button.sel{background:linear-gradient(100deg,#b3245f,#c05a12);border-color:var(--orange)}
+input{width:100%;background:#0b0616;border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.hero{position:relative;height:250px;overflow:hidden;touch-action:pan-y;background:linear-gradient(#2a0d52,#8d2273 55%,#ff7a3d 82%,#ffc15e)}
+.hero[data-t="1"]{background:linear-gradient(#05071c,#101a4a 60%,#2d2c7a 82%,#6b4aa0)}
+.hero[data-t="2"]{background:linear-gradient(#1b6fd8,#59b6ff 60%,#bfe8ff 82%,#fff0c2)}
+.sun{position:absolute;left:50%;top:62px;width:130px;height:130px;margin-left:-65px;border:0;border-radius:50%;padding:0;background:repeating-linear-gradient(transparent 0 78px,#8d227399 78px 82px,transparent 82px 92px),linear-gradient(#fff27a,#ff3d81)}
+[data-t="1"] .sun{background:#e8ecff;width:70px;height:70px;margin-left:30px}
+.city,.road{position:absolute;left:0;right:0}
+.city{bottom:46px;height:120px;width:100%;pointer-events:none}
+.road{bottom:0;height:46px;background:#17101f;border-top:3px solid var(--pink)}
+.road:after{content:"";position:absolute;left:0;right:-80px;top:21px;height:4px;background:repeating-linear-gradient(90deg,#ffd75e 0 40px,transparent 40px 80px);animation:lane var(--spd,2.4s) linear infinite}
+@keyframes lane{to{transform:translateX(-80px)}}
+#car{position:absolute;bottom:6px;left:22px;width:104px;background:none;border:0;padding:0;min-height:0;z-index:2;transition:left 1.2s}
+#car svg{display:block;width:100%;animation:bob .5s ease-in-out infinite alternate}
+@keyframes bob{to{transform:translateY(-2px)}}
+.on #car{left:40%}.go #car svg{animation-duration:.12s}
+.turbo #car{left:75%}
+h1{position:absolute;left:14px;top:8px;margin:0;z-index:2;max-width:56%}
+h1 button{all:unset;cursor:pointer;display:block;font:400 34px/1.05 head,Impact,sans-serif;transform:skewX(-8deg);overflow-wrap:anywhere;text-shadow:3px 3px 0 #000,-1px -1px 0 var(--pink)}
+#rename{position:absolute;left:12px;top:10px;width:60%;z-index:3}
+.hud{position:absolute;right:12px;top:10px;text-align:right;z-index:2;text-shadow:2px 2px 0 #000}
+#stars{font-size:19px;letter-spacing:2px;color:#ffd75e}#stars small{display:block;font-size:10px;letter-spacing:3px;color:#fff}#stars i{font-style:normal;opacity:.25;color:#fff}
+#cash{font:400 19px head,Impact,sans-serif;color:var(--green)}
+.pad{padding:0 14px}
+.deck{display:flex;gap:14px;align-items:center;margin-top:16px}
+#go{width:132px;height:132px;flex:none;border-radius:50%;border:0;position:relative;padding:0;background:conic-gradient(var(--pink),var(--orange),var(--pink));box-shadow:0 0 26px #ff3d8166}
+#go span{position:absolute;left:9px;top:9px;right:9px;bottom:9px;border-radius:50%;background:#140b24;display:grid;place-items:center;font:400 34px head,Impact,sans-serif}
+.on #go{background:conic-gradient(var(--green),var(--cyan),var(--green));box-shadow:0 0 30px #5dff9b77}
+.go #go{background:conic-gradient(var(--cyan),transparent 40%,var(--cyan) 50%,transparent 90%,var(--cyan));animation:rot 1s linear infinite}
+.go #go span{animation:rot 1s linear infinite reverse;font-size:28px}
+@keyframes rot{to{transform:rotate(360deg)}}
+#radar{width:100%;max-width:190px;aspect-ratio:1;border-radius:50%;border:3px solid var(--line);display:block;margin:auto;touch-action:none;cursor:pointer}
+.rad{flex:1;min-width:0}
+#line{min-height:42px;margin:10px 0 0;text-align:center;color:var(--mute)}
+#route{width:100%;display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.box{background:var(--card);border-radius:12px;padding:10px 12px;border-left:4px solid var(--line);min-width:0;overflow-wrap:anywhere}
+.box.lit{border-left-color:var(--green)}.box small{display:block;color:var(--mute)}.box b{font:400 20px head,Impact,sans-serif}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+button.tile{padding:10px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:24px}
+button.tile b{font-size:13px}
+#sheet{position:fixed;left:0;right:0;bottom:0;top:60px;background:#160d28;border-top:4px solid var(--pink);border-radius:22px 22px 0 0;z-index:10;display:flex;flex-direction:column;max-width:560px;margin:auto;animation:up .25s ease-out}
+#sheet[hidden]{display:none}
+@keyframes up{from{transform:translateY(60%);opacity:0}}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}
+h2{margin:0;font-size:24px;transform:skewX(-8deg)}
+#pages{overflow:auto;padding:0 14px 30px}
+.row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1;min-width:0}
+.item{display:flex;gap:8px;margin-bottom:8px}.item>.main{flex:1;text-align:left;min-width:0;overflow-wrap:anywhere}
+.item .side{width:64px;flex:none;padding:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.grid button{text-align:left}
+p.note{color:var(--mute);font-size:13px}
+#log{white-space:pre-wrap;background:#0b0616;border-radius:12px;padding:10px;font:12px/1.5 monospace;margin-top:10px}
+.meter{height:10px;background:#0b0616;border-radius:9px;overflow:hidden;margin:10px 0}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--green))}
+.badge{display:flex;gap:10px;padding:8px 0;opacity:.4}.badge.got{opacity:1}
+#bag{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#bag button{font-size:12px;min-height:78px}#bag span{display:block;font-size:28px}
+#toast{position:fixed;left:12px;right:12px;bottom:14px;max-width:500px;margin:auto;background:#000e;border-left:4px solid var(--cyan);border-radius:8px;padding:10px 12px;z-index:20;white-space:pre-wrap}
+#toast[hidden],#banner[hidden],#game[hidden]{display:none}
+#banner{position:fixed;left:-10px;right:-10px;top:36%;z-index:25;text-align:center;font-size:48px;padding:12px 6px;background:#000c;transform:rotate(-4deg);color:var(--green);text-shadow:3px 3px 0 #000;animation:slam .35s cubic-bezier(.2,2,.4,1);pointer-events:none}
+#banner.bad{color:var(--pink)}#banner small{display:block;font:14px system-ui;color:#fff}
+@keyframes slam{from{transform:rotate(-4deg) scale(3);opacity:0}}
+.bit{position:fixed;z-index:24;pointer-events:none;font-size:22px}
+.disko{animation:hue 1s steps(6) infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
+.terbang main>.pad>*{animation:float 1.4s ease-in-out infinite alternate}@keyframes float{from{transform:translateY(-10px) rotate(-1deg)}to{transform:translateY(10px) rotate(1deg)}}
+.gempa main{animation:quake .12s linear infinite}@keyframes quake{25%{transform:translate(7px,-3px)}75%{transform:translate(-7px,3px)}}
+#game{position:fixed;left:0;right:0;top:0;bottom:0;z-index:30;background:#17101f;overflow:hidden;touch-action:manipulation}
+.lanes{position:absolute;left:0;right:0;top:0;bottom:0;background:linear-gradient(90deg,transparent 33%,#ffd75e55 33% 34%,transparent 34% 66%,#ffd75e55 66% 67%,transparent 67%)}
+#hud{position:absolute;left:12px;top:10px;z-index:2;font:400 22px head,Impact,sans-serif;white-space:pre-line}
+#quit{position:absolute;right:10px;top:10px;z-index:3}
+.obj{position:absolute;top:0;width:33.33%;text-align:center;font:400 22px head,Impact,sans-serif}
+.obj span{display:inline-block;padding:14px 10px;border-radius:10px;background:var(--pink)}.obj.data span{background:#1f8f4e}
+#me{position:absolute;bottom:40px;width:33.33%;padding:0 12px;transition:left .12s}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<header class="hero" id="hero">
+  <button class="sun" id="sun" aria-label="Pesan rahasia"></button>
+  <svg class="city" id="city" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <div class="road"></div>
+  <button id="car" aria-label="Mobil"></button>
+  <h1><button id="title" aria-label="Ganti nama">DNS VPN</button></h1>
+  <input id="rename" maxlength="18" hidden aria-label="Nama baru">
+  <div class="hud"><div id="stars" aria-label="Tingkat terpantau"></div><div id="cash">0 DIBLOKIR</div></div>
+</header>
+<div class="pad">
+  <div class="deck">
+    <button id="go" aria-label="Nyalakan atau matikan VPN"><span id="gotext">GAS</span></button>
+    <div class="rad"><canvas id="radar" width="380" height="380" aria-label="Radar tujuan"></canvas></div>
+  </div>
+  <p id="line">Tekan GAS untuk menyambung</p>
+  <button id="route"><span>Rute</span><b id="routename">Otomatis</b></button>
+  <div class="two">
+    <div class="box" id="b-dns"><small>DNS</small><b id="v-dns">...</b><small id="v-host"></small></div>
+    <div class="box" id="b-vpn"><small>VPN</small><b id="v-vpn">...</b><small id="v-ip"></small></div>
+  </div>
+  <nav class="tiles" id="tiles"></nav>
+</div>
+</main>
+
+<section id="sheet" hidden>
+  <div class="bar"><h2 id="sheettitle"></h2><button id="close" aria-label="Tutup">X</button></div>
+  <div id="pages">
+    <div data-page="rute">
+      <div id="routes"></div>
+      <div class="row"><button id="loadgate">Muat daftar negara</button></div>
+      <div class="grid" id="gate"></div>
+      <p class="note">Server negara dijalankan relawan VPN Gate dan bisa mencatat aktivitasmu, jangan dipakai untuk mobile banking. Server gratis memakai Cloudflare WARP (tidak resmi); menyambung berarti menyetujui ketentuan Cloudflare.</p>
+      <input id="kode" placeholder="Kode server sendiri (opsional)" aria-label="Kode server" autocomplete="off">
+      <div class="row"><button id="addserver">Tambah server</button></div>
+      <div id="log" hidden></div>
+    </div>
+    <div data-page="dns">
+      <div id="dns"></div>
+      <input id="host" placeholder="DNS sendiri (hostname DoT)" aria-label="Hostname DNS sendiri">
+      <div class="row"><button id="usehost">Pakai</button><button data-run="auto">Otomatis</button></div>
+      <div class="row"><button data-run="off">Matikan</button><button data-run="restore">Seperti awal</button></div>
+    </div>
+    <div data-page="tameng">
+      <button id="lever" style="width:100%"></button>
+      <p id="v-mnt" class="note"></p>
+      <div class="row"><button data-run="update">Perbarui daftar iklan</button></div>
+      <div class="row"><input id="dom" placeholder="domain.com" aria-label="Domain"></div>
+      <div class="row"><button id="allow">Izinkan</button><button id="block">Blokir</button></div>
+    </div>
+    <div data-page="bengkel">
+      <div class="grid" id="parts"></div>
+      <div class="row"><button id="use">Pasang racikan</button></div>
+    </div>
+    <div data-page="balap">
+      <div class="row"><button id="race">Mulai balapan DNS</button></div>
+      <div class="meter"><i id="meter"></i></div><div id="rank"></div>
+    </div>
+    <div data-page="cek">
+      <input id="site" placeholder="contoh: wikipedia.org" aria-label="Situs">
+      <div class="row"><button id="check">Lacak situs</button></div><p id="v-site"></p>
+    </div>
+    <div data-page="garasi"><div id="bag"></div><div class="row"><button id="snd"></button></div></div>
+    <div data-page="rekor"><div id="badges"></div></div>
+  </div>
+</section>
+<div id="banner" hidden></div><div id="toast" role="status" hidden></div>
+<div id="game" hidden><div class="lanes"></div><div id="hud"></div><button id="quit">X</button><div id="me"></div></div>
+<script>
+window.onerror=(m,s,l)=>{document.body.insertAdjacentHTML('afterbegin','<p style="background:#900;padding:8px;margin:0">Galat tampilan baris '+Number(l)+'</p>')};
+</script>
+<script>
+const MOD='/data/adb/modules/dns_vpn_adblock';
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const fill=(box,...kids)=>{box.textContent='';kids.forEach(k=>box.append(k))};
+const any=a=>a[Math.random()*a.length|0];
+const store={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let S={},DNS=[],gate=[],have=[],n=0,ac,busy=false,polling=false,vstate='off',vloc='',toggling=false;
+let route=store.get('route','auto'),sound=store.get('sound',true),fav=store.get('fav',[]),got=store.get('got2',[]),bag=store.get('bag2',{});
+
+function sh(cmd){return new Promise(res=>{if(!window.ksu){res('');return}const cb='cb'+(++n);
+ window[cb]=(code,out,err)=>{delete window[cb];res((out||err||'').trim())};ksu.exec(cmd,'{}',cb)})}
+const ctl=a=>sh('sh '+MOD+'/dnsctl '+a);
+function beep(f,d){if(!sound)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type='sawtooth';o.frequency.value=f||200;g.gain.value=.035;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+(d||.06))}catch(e){}}
+let toastT;function say(t){const c=$('toast');c.textContent=t;c.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>c.hidden=true,4000)}
+let bannerT;function banner(t,sub,bad){const b=$('banner');b.textContent=t;b.append(el('small',null,sub));b.className=bad?'bad':'';b.hidden=false;
+ beep(bad?110:440,.2);if(!bad)setTimeout(()=>beep(660,.25),180);clearTimeout(bannerT);bannerT=setTimeout(()=>b.hidden=true,2600)}
+
+/* ---------- negara ---------- */
+let names;try{names=new Intl.DisplayNames(['id'],{type:'region'})}catch(e){}
+const country=cc=>(names&&names.of(cc))||cc;
+const flag=cc=>String.fromCodePoint(...[...cc].map(c=>127397+c.charCodeAt(0)));
+const POS={ID:[-2,118],SG:[1,104],MY:[4,102],TH:[15,101],VN:[16,108],PH:[13,122],JP:[36,138],KR:[36,128],HK:[22,114],TW:[24,121],CN:[35,104],IN:[22,79],KH:[12,105],MM:[21,96],MN:[47,103],KZ:[48,68],AE:[24,54],SA:[24,45],IL:[31,35],TR:[39,35],RU:[60,90],GB:[54,-2],DE:[51,10],FR:[46,2],NL:[52,5],PL:[52,19],RO:[46,25],UA:[49,32],ES:[40,-4],IT:[42,12],SE:[62,15],US:[39,-98],CA:[56,-106],MX:[23,-102],BR:[-10,-55],AR:[-35,-64],CL:[-33,-71],CO:[4,-74],AU:[-25,134],NZ:[-41,174],ZA:[-30,25],EG:[26,30]};
+
+/* ---------- radar ---------- */
+let sweep=0;
+function radar(){const c=$('radar').getContext('2d'),R=190;c.fillStyle='#0b1a1f';c.fillRect(0,0,380,380);
+ c.strokeStyle='#38e1ff44';c.lineWidth=2;[60,120,180].forEach(r=>{c.beginPath();c.arc(R,R,r,0,7);c.stroke()});
+ c.beginPath();c.moveTo(R,0);c.lineTo(R,380);c.moveTo(0,R);c.lineTo(380,R);c.stroke();
+ c.fillStyle='#38e1ff33';c.beginPath();c.moveTo(R,R);c.arc(R,R,185,sweep,sweep+.7);c.fill();
+ /* pusat peta = Indonesia */
+ const home=POS.ID,cc=vstate==='on'&&POS[vloc]?vloc:route.indexOf('gate-')===0?route.slice(5):route.length===2?route:'';
+ const pt=p=>{let dx=p[1]-home[1];if(dx>180)dx-=360;if(dx<-180)dx+=360;const dy=home[0]-p[0],d=Math.hypot(dx,dy)||1,r=Math.min(165,Math.sqrt(d)*14);return[R+dx/d*r,R+dy/d*r]};
+ c.fillStyle='#fff6e8';c.beginPath();c.arc(R,R,9,0,7);c.fill();
+ if(POS[cc]){const[x,y]=pt(POS[cc]),col=vstate==='on'?'#5dff9b':'#ff9d2e';c.strokeStyle=col;c.lineWidth=6;c.setLineDash([14,10]);c.lineDashOffset=vstate==='off'?0:-sweep*40;
+  c.beginPath();c.moveTo(R,R);c.lineTo(x,y);c.stroke();c.setLineDash([]);c.fillStyle=col;c.beginPath();c.arc(x,y,13,0,7);c.fill();
+  c.font='34px head,Impact';c.textAlign='center';c.fillText(cc,x,y>60?y-20:y+46)}
+ sweep+=vstate==='connecting'?.18:.05}
+
+/* ---------- pemandangan kota (gambar sendiri) ---------- */
+function drawCity(){const NS='http://www.w3.org/2000/svg',svg=$('city');
+ const add=(tag,a)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);svg.append(e)};
+ for(let x=0;x<400;){const w=24+Math.random()*30,h=30+Math.random()*80;add('rect',{x,y:120-h,width:w,height:h,fill:'#241142'});
+  for(let wy=126-h;wy<112;wy+=11)for(let wx=x+4;wx<x+w-6;wx+=9)if(Math.random()<.28)add('rect',{x:wx,y:wy,width:4,height:5,fill:any(['#ffd75e','#ff3d81','#38e1ff'])});x+=w+2}
+ [46,352].forEach((x,i)=>{add('path',{d:`M${x} 120q${i?-8:8} -45 ${i?-2:2} -88`,stroke:'#12081f','stroke-width':6,fill:'none'});
+  const tx=x+(i?-2:2);[[-34,12],[-24,-12],[0,-20],[26,-12],[34,14]].forEach(([dx,dy])=>add('path',{d:`M${tx} 32q${dx*.6} ${dy-14} ${dx} ${dy}`,stroke:'#12081f','stroke-width':7,'stroke-linecap':'round',fill:'none'}))})}
+const CAR='<svg viewBox="0 0 104 40" aria-hidden="true"><path d="M6 30V20l14-3 14-12h32l16 12 18 4 2 9z" fill="#ff3d81" stroke="#000" stroke-width="2"/><path d="M36 8h13v10H25zM54 8h11l11 10H54z" fill="#38e1ff"/><path d="M8 24h94" stroke="#ffd75e" stroke-width="2"/><circle cx="26" cy="31" r="8" fill="#111" stroke="#ddd" stroke-width="3"/><circle cx="82" cy="31" r="8" fill="#111" stroke="#ddd" stroke-width="3"/></svg>';
+
+/* ---------- status ---------- */
+async function refresh(){
+ const t=(await ctl('status'))+'\n'+(await ctl('vpnstate'));S={};
+ t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)S[l.slice(0,i)]=l.slice(i+1)});
+ if(!S.dns_mode){say('Tidak bisa membaca status. Buka lewat KernelSU, APatch, atau aplikasi WebUI.');return}
+ const dnsOn=S.dns_mode==='hostname',ad=S.adblock==='on',vpnOn=vstate==='on'||(!!S.vpn&&S.vpn!=='off'&&vstate!=='connecting');
+ const cur=dnsOn&&DNS.find(d=>d.host===S.dns_host);
+ $('v-dns').textContent=dnsOn?(cur?cur.name.split(' - ')[0]:'Custom'):S.dns_mode==='off'?'Mati':'Otomatis';
+ $('v-host').textContent=dnsOn?S.dns_host:'';
+ $('b-dns').classList.toggle('lit',dnsOn);$('b-vpn').classList.toggle('lit',vpnOn);
+ $('v-vpn').textContent=vpnOn?(vloc?country(vloc):'Aktif'):vstate==='connecting'?'Menyambung':'Mati';
+ /* bintang: makin terlindungi makin sedikit */
+ const stars=Math.max(0,5-(dnsOn?2:0)-(ad?1:0)-(vpnOn?2:0));
+ fill($('stars'),el('small',null,'TERPANTAU'),...[0,1,2,3,4].map(i=>el(i<stars?'b':'i',null,'★')));
+ $('cash').textContent=ad?Number(S.blocked||0).toLocaleString('id-ID')+' DIBLOKIR':'TAMENG MATI';
+ $('lever').textContent=ad?'Anti iklan: NYALA (ketuk untuk mematikan)':'Anti iklan: MATI (ketuk untuk menyalakan)';$('lever').classList.toggle('sel',ad);
+ $('v-mnt').textContent=S.mounted==='0'?'Tameng belum tersambung ke sistem. Reboot HP, dan matikan module hosts lain.':'';
+ document.querySelectorAll('#dns .main').forEach(b=>b.classList.toggle('sel',dnsOn&&b.dataset.host===S.dns_host));
+ if(ad)award('shield');if(vpnOn)award('vpn');
+}
+async function run(a){if(busy){say('Tunggu, masih diproses.');return}busy=true;say('Memproses...');
+ try{const r=await ctl(a);say(r||'Tidak ada jawaban');if(r.indexOf('DNS aktif')===0)award('dns');await refresh();return r}finally{busy=false}}
+function val(a,id){const v=$(id).value.trim();if(!/^[A-Za-z0-9._-]+$/.test(v)){say('Isian tidak valid');return}run(a+' '+v)}
+
+/* ---------- VPN: sekali klik ---------- */
+const routeName=r=>r==='auto'?'Otomatis':r==='warp'?'Gratis (WARP)':r.indexOf('gate-')===0?flag(r.slice(5))+' '+country(r.slice(5)):flag(r)+' '+country(r)+' (milikku)';
+function setRoute(r,save){route=r;store.set('route',r);if(save)ctl('vpn want '+r);$('routename').textContent=routeName(r);drawRoutes()}
+function drawRoutes(){const box=$('routes');box.textContent='';
+ ['auto','warp',...have].forEach(k=>{const row=el('div','item'),b=el('button','main'+(k===route?' sel':''),routeName(k));b.onclick=()=>pickRoute(k);row.append(b);
+  if(k.length===2){const x=el('button','side','Hapus');x.onclick=async()=>{if(!confirm('Hapus server '+country(k)+'?'))return;say(await ctl('vpn del '+k));await loadServers()};row.append(x)}
+  box.append(row)});
+ fill($('gate'),...gate.map(([cc,num])=>{const b=el('button',route==='gate-'+cc?'sel':'',flag(cc)+' '+country(cc)+' ('+num+')');b.onclick=()=>pickRoute('gate-'+cc);return b}))}
+async function drawVpn(){const t=(await ctl('vpn state')).split('\n'),get=k=>{const l=t.find(x=>x.indexOf(k+'=')===0);return l?l.slice(k.length+1):''};
+ vstate=t[0]==='on'||t[0]==='connecting'?t[0]:'off';vloc=/^[A-Z]{2}$/.test(get('loc'))?get('loc'):'';
+ document.body.classList.toggle('on',vstate==='on');document.body.classList.toggle('go',vstate==='connecting');
+ $('hero').style.setProperty('--spd',vstate==='connecting'?'.25s':vstate==='on'?'.6s':'2.4s');
+ $('gotext').textContent=vstate==='on'?'REM':vstate==='connecting'?'BATAL':'GAS';
+ $('v-ip').textContent=vstate==='on'?get('ip'):'';
+ if(vstate==='on')$('line').textContent='Tersambung. Aman ditutup, VPN tetap jalan.';
+ else if(vstate==='off'&&!polling)$('line').textContent='Tekan GAS untuk menyambung'}
+async function start(){say(await ctl('vpn start '+route));vstate='connecting';document.body.classList.add('go');$('gotext').textContent='BATAL';watch()}
+async function toggle(){if(toggling)return;toggling=true;beep(90,.18);
+ try{if(vstate!=='off'){say(await ctl('vpn off'));await drawVpn();await refresh()}else await start()}finally{toggling=false}}
+async function pickRoute(r){if(vstate==='connecting'){say('Tekan BATAL dulu');return}
+ setRoute(r,true);closeSheet();if(vstate==='on'){await ctl('vpn off');vstate='off'}await start()}
+/* penyambungan berjalan di belakang layar; di sini hanya memantau */
+async function watch(){if(polling)return;polling=true;let last='';
+ for(let i=0;i<600;i++){const t=await ctl('vpn log');if(!t)break;last=t;$('log').hidden=false;$('log').textContent=t;
+  await drawVpn();const lines=t.split('\n').filter(l=>l!=='SELESAI');if(vstate==='connecting')$('line').textContent=(lines[lines.length-1]||'').trim()+' (boleh ditutup)';
+  if(vstate!=='connecting'&&/SELESAI$|diproses$/.test(t))break;await new Promise(r=>setTimeout(r,1000))}
+ polling=false;await drawVpn();await refresh();
+ if(vstate==='on')banner('RUTE AMAN',vloc?flag(vloc)+' '+country(vloc):'VPN tersambung');
+ else if(/GAGAL/.test(last)){banner('GAGAL','Alasannya ada di menu Rute',true);$('line').textContent=(last.split('\n').filter(l=>/GAGAL/.test(l)).pop()||'').trim()}}
+async function loadGate(force){if(force)say('Mengambil daftar negara...');
+ gate=(await ctl('vpn gate'+(force?' refresh':''))).split('\n').map(l=>l.split('|')).filter(a=>/^[A-Z]{2}$/.test(a[0])&&a[1]);
+ drawRoutes();if(force)say(gate.length?gate.length+' negara tersedia':'Daftar tidak bisa diambil. Coba ganti DNS dulu.')}
+async function loadServers(){have=(await ctl('vpn countries')).split('\n').filter(c=>/^[A-Z][A-Z]$/.test(c));
+ if(route.length===2&&have.indexOf(route)<0)setRoute('auto');else drawRoutes()}
+async function addServer(){const v=$('kode').value.replace(/\s/g,'');if(!/^[A-Z]{2}:[A-Za-z0-9+\/=]+$/.test(v)){say('Kode tidak valid');return}
+ say(await ctl("vpn add '"+v+"'"));$('kode').value='';await loadServers()}
+
+/* ---------- DNS ---------- */
+function drawDns(){const list=[...DNS].sort((a,b)=>fav.includes(b.key)-fav.includes(a.key));
+ fill($('dns'),...list.map(d=>{const row=el('div','item'),b=el('button','main',d.name),s=el('button','side',fav.includes(d.key)?'★':'☆');
+  b.dataset.host=d.host;if(S.dns_mode==='hostname'&&S.dns_host===d.host)b.classList.add('sel');b.onclick=()=>run('dns '+d.key);
+  s.setAttribute('aria-label','Favorit '+d.name);s.onclick=()=>{fav=fav.includes(d.key)?fav.filter(k=>k!==d.key):[...fav,d.key];store.set('fav',fav);drawDns()};
+  row.append(b,s);return row}))}
+const PARTS=[['cepat','Mesin cepat'],['iklan','Anti iklan'],['aman','Anti virus'],['anak','Ramah anak']],parts=new Set();
+function recipe(){if(parts.has('anak'))return parts.has('iklan')?'adguard-family':'cloudflare-family';
+ if(parts.has('iklan'))return parts.has('aman')?'controld-ads':parts.has('cepat')?'adguard':'bebas';
+ if(parts.has('aman'))return parts.has('cepat')?'cloudflare-aman':'quad9';return parts.has('cepat')?'cloudflare':null}
+function drawParts(){fill($('parts'),...PARTS.map(([k,name])=>{const b=el('button',parts.has(k)?'sel':'',name);b.onclick=()=>{parts.has(k)?parts.delete(k):parts.add(k);drawParts()};return b}));
+ const d=DNS.find(x=>x.key===recipe());$('use').textContent=d?'Pasang: '+d.name:'Pilih suku cadang dulu';$('use').disabled=!d;
+ $('use').onclick=async()=>{const r=await run('dns '+d.key);if(r&&r.indexOf('DNS aktif')===0)award('craft')}}
+async function race(){const go=$('race');go.disabled=true;const res=[];let i=0,done=0;$('rank').textContent='';
+ const worker=async()=>{while(i<DNS.length){const d=DNS[i++],ms=parseFloat(await ctl('ping '+d.key));if(!isNaN(ms))res.push({d,ms});$('meter').style.width=(++done/DNS.length*100)+'%';go.textContent=done+' / '+DNS.length}};
+ await Promise.all([worker(),worker(),worker()]);go.disabled=false;go.textContent='Balapan lagi';res.sort((a,b)=>a.ms-b.ms);
+ if(!res.length){$('rank').textContent='Tidak ada server yang menjawab ping.';return}
+ fill($('rank'),...res.slice(0,5).map(({d,ms},k)=>{const row=el('div','item'),b=el('button','main',(k+1)+'. '+d.name+'  -  '+Math.round(ms)+' ms');b.onclick=()=>run('dns '+d.key);row.append(b);return row}));award('race')}
+async function check(){const v=$('site').value.trim().replace(/^https?:\/\//,'').split('/')[0];
+ if(!/^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(v)){$('v-site').textContent='Isi nama domain, misalnya wikipedia.org';return}
+ $('v-site').textContent='Melacak...';const r=await ctl('check '+v);
+ $('v-site').textContent=r==='blocked'?v+' diblokir di HP ini (tameng atau DNS).':r.indexOf('ok')===0?'Alamat '+v+' ditemukan. Kalau halaman tetap tidak terbuka, nyalakan VPN.':'Alamat '+v+' tidak ditemukan.';award('check')}
+
+/* ---------- piagam, koleksi, rahasia ---------- */
+const BADGES=[['dns','Ganti DNS pertama'],['shield','Tameng menyala'],['vpn','VPN tersambung'],['craft','Montir bengkel'],['race','Raja balapan'],['check','Pelacak situs'],['loot','Dapat barang langka'],['secret','Temukan rahasia']];
+function award(id){if(got.includes(id))return;got.push(id);store.set('got2',got);drawBadges();say('Rekor baru: '+BADGES.find(b=>b[0]===id)[1])}
+function drawBadges(){fill($('badges'),...BADGES.map(([id,name])=>el('div','badge'+(got.includes(id)?' got':''),'★ '+name)))}
+const LOOT=[['\u{1F511}','Kunci Markas'],['\u{1F4FC}','Kaset Mixtape'],['\u{1F576}','Kacamata Neon'],['\u{1F3B2}','Dadu Keberuntungan'],['\u{1F9EA}','Botol Nitro'],['\u{1F5FA}','Peta Jalan Tikus'],['\u{1F4DF}','Pager Tua'],['\u{1F9E5}','Jaket Kulit'],['\u{1F6F9}','Papan Seluncur'],['\u{1F451}','Mahkota Jalanan']];
+function drawBag(){fill($('bag'),...LOOT.map(([icon,name],i)=>{const num=bag[i]||0,b=el('button');b.append(el('span',null,num?icon:'\u{1F512}'),num?name+(num>1?' x'+num:''):'???');return b}))}
+function drop(){const missing=[0,1,2,3,4,5,6,7,8].filter(i=>!bag[i]);const i=Math.random()<.04?9:missing.length&&Math.random()<.7?any(missing):Math.random()*9|0;
+ bag[i]=(bag[i]||0)+1;store.set('bag2',bag);drawBag();say('Barang didapat: '+LOOT[i][0]+' '+LOOT[i][1]);award('loot')}
+function burst(x,y,count,chars){for(let i=0;i<count;i++){const p=el('div','bit',any(chars||['✨','\u{1F4B8}','★']));p.style.left=x+'px';p.style.top=y+'px';document.body.append(p);
+ const dx=(Math.random()-.5)*260,dy=-Math.random()*200;p.animate([{transform:'none',opacity:1},{transform:`translate(${dx*.6}px,${dy}px)`,opacity:1},{transform:`translate(${dx}px,${dy+340}px) rotate(300deg)`,opacity:0}],{duration:1100}).onfinish=()=>p.remove()}}
+const timers={};function mode(c,ms){document.body.classList.add(c);clearTimeout(timers[c]);timers[c]=setTimeout(()=>document.body.classList.remove(c),ms)}
+function rain(){for(let i=0;i<12;i++)setTimeout(()=>burst(Math.random()*innerWidth,0,4,['\u{1F4B8}','\u{1F4B5}']),i*180)}
+const SECRET={disko:()=>mode('disko',9000),terbang:()=>mode('terbang',9000),gempa:()=>mode('gempa',2500),hujan:rain,main:()=>startGame()};
+const MSG=['Mang Sinyal: jangan buka link aneh, bos.','Mang Sinyal: bintangmu banyak? Nyalakan GAS.','Mang Sinyal: tahan radar kalau mau ngebut.','Mang Sinyal: mobil itu suka diketuk-ketuk.','Mang Sinyal: geser langit, ganti suasana.'];
+let hour=0;function setSky(t){hour=(t+3)%3;$('hero').dataset.t=hour}
+let taps=0;
+function tapCar(e){taps++;beep(70+taps*30,.12);burst(e.clientX,e.clientY,3,['\u{1F4A8}']);
+ if(taps>=6){taps=0;mode('turbo',1500);rain();setTimeout(drop,700)}}
+let sx=null,hold;
+function initSecrets(){
+ $('car').onclick=tapCar;$('sun').onclick=()=>{say(any(MSG));award('secret')};
+ const h=$('hero');h.onpointerdown=e=>sx=e.clientX;h.onpointerup=e=>{if(sx!==null&&Math.abs(e.clientX-sx)>60){setSky(hour+(e.clientX>sx?1:-1));award('secret')}sx=null};
+ const r=$('radar');r.onpointerdown=()=>{hold=setTimeout(()=>{hold=0;startGame()},800)};
+ r.onpointerup=()=>{if(hold){clearTimeout(hold);say(routeName(route))}};r.onpointerleave=()=>{clearTimeout(hold);hold=0}}
+
+/* ---------- mini game: Kejar Iklan ---------- */
+let game=null;
+function startGame(){if(game)return;award('secret');closeSheet();$('game').hidden=false;
+ const me=$('me');me.innerHTML=CAR;game={score:0,time:25,lane:1,best:store.get('best2',0),over:false,objs:[]};
+ const move=l=>{game.lane=Math.max(0,Math.min(2,l));me.style.left=game.lane*33.33+'%'};move(1);
+ const hud=()=>$('hud').textContent='Skor '+game.score+'  Waktu '+game.time+'\nTabrak IKLAN, hindari DATA';hud();
+ $('game').onpointerdown=e=>{if(game&&!game.over&&e.target.id!=='quit')move(game.lane+(e.clientX<innerWidth/2?-1:1))};
+ let frame=0;
+ game.loop=setInterval(()=>{frame++;
+  if(frame%14===0){const bad=Math.random()<.7,o=el('div','obj'+(bad?'':' data'));o.append(el('span',null,bad?'IKLAN':'DATA'));const lane=Math.random()*3|0;o.style.left=lane*33.33+'%';$('game').append(o);game.objs.push({o,lane,bad,y:-60})}
+  const hit=innerHeight-110;
+  game.objs=game.objs.filter(x=>{x.y+=9+(25-game.time)*.2;x.o.style.transform=`translateY(${x.y}px)`;
+   if(x.y>hit-40&&x.y<hit+40&&x.lane===game.lane){game.score+=x.bad?1:-3;beep(x.bad?500:80,.08);x.o.remove();hud();return false}
+   if(x.y>innerHeight){x.o.remove();return false}return true})},40);
+ game.tick=setInterval(()=>{game.time--;hud();if(game.time>0)return;clearInterval(game.loop);clearInterval(game.tick);game.over=true;
+  const best=Math.max(game.best,game.score);store.set('best2',best);$('hud').textContent='Selesai!\nSkor '+game.score+'\nRekor '+best+'\nTekan X';if(game.score>=10)drop()},1000)}
+function stopGame(){if(!game)return;clearInterval(game.loop);clearInterval(game.tick);game.objs.forEach(x=>x.o.remove());game=null;$('game').hidden=true}
+
+/* ---------- nama custom ---------- */
+function setTitle(t){if(!t)return;$('title').textContent=t;document.title=t}
+async function saveTitle(){const box=$('rename');if(box.hidden)return;box.hidden=true;$('title').hidden=false;const v=box.value.trim();if(!v)return;
+ if(!/^[A-Za-z0-9 ._!-]+$/.test(v)){say('Pakai huruf, angka, spasi, . _ ! -');return}
+ setTitle(v);store.set('title',v);await ctl("name set '"+v+"'");const f=SECRET[v.toLowerCase()];if(f){f();award('secret')}}
+
+/* ---------- menu ---------- */
+const PAGES=[['rute','\u{1F697}','Rute VPN'],['dns','\u{1F4E1}','DNS'],['tameng','\u{1F6E1}','Tameng'],['bengkel','\u{1F527}','Bengkel'],['balap','\u{1F3C1}','Balapan'],['cek','\u{1F50E}','Lacak'],['garasi','\u{1F392}','Koleksi'],['rekor','\u{1F3C6}','Rekor']];
+function openSheet(id){document.querySelectorAll('[data-page]').forEach(p=>p.hidden=p.dataset.page!==id);$('sheettitle').textContent=PAGES.find(p=>p[0]===id)[2].toUpperCase();$('sheet').hidden=false;$('pages').scrollTop=0;
+ if(id==='rute'&&!gate.length)loadGate()}
+function closeSheet(){$('sheet').hidden=true}
+
+async function init(){
+ const h=new Date().getHours();setSky(h<5||h>=19?1:h<16?2:0);drawCity();$('car').innerHTML=CAR;initSecrets();
+ PAGES.forEach(([id,icon,label])=>{const b=el('button','tile');b.append(el('span',null,icon),el('b',null,label));b.onclick=()=>{beep(260);openSheet(id)};$('tiles').append(b)});
+ $('close').onclick=closeSheet;$('go').onclick=toggle;$('route').onclick=()=>openSheet('rute');
+ $('title').onclick=()=>{const box=$('rename');box.value=$('title').textContent;$('title').hidden=true;box.hidden=false;box.focus();box.select()};
+ $('rename').onblur=saveTitle;$('rename').onkeydown=e=>{if(e.key==='Enter')saveTitle()};
+ $('loadgate').onclick=()=>loadGate(true);$('addserver').onclick=addServer;$('usehost').onclick=()=>val('custom','host');
+ $('allow').onclick=()=>val('allow','dom');$('block').onclick=()=>val('block','dom');$('race').onclick=race;$('check').onclick=check;$('quit').onclick=stopGame;
+ $('lever').onclick=()=>run('adblock '+(S.adblock==='on'?'off':'on'));
+ document.querySelectorAll('[data-run]').forEach(b=>b.onclick=()=>run(b.dataset.run));
+ const sndText=()=>$('snd').textContent='Suara: '+(sound?'nyala':'mati');sndText();$('snd').onclick=()=>{sound=!sound;store.set('sound',sound);sndText();beep(500)};
+ setTitle(store.get('title',''));drawBadges();drawBag();$('routename').textContent=routeName(route);setInterval(radar,60);
+ DNS=(await sh('cat '+MOD+'/dns.list')).split('\n').map(l=>l.split('|')).filter(a=>a[2]).map(([key,host,name])=>({key,host,name}));
+ const saved=await ctl('name get');if(saved)setTitle(saved);
+ drawDns();drawParts();await drawVpn();await loadServers();await refresh();
+ if(vstate==='connecting')watch();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy&&!polling)drawVpn().then(()=>{refresh();if(vstate==='connecting')watch()})});
+}
+init();
+</script></body></html>

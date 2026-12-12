@@ -1,0 +1,41 @@
+name: Build VPN dns ADsblock
+
+on:
+  push:
+    branches:[ "main, master"]
+  workflows_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil code Repository
+        uses: actions/checkout@v4
+
+      - name: Cek Sintaks Module
+        run: |
+          sh -n module/server/buat_server_vpn.sh
+          sh -n module/post-fs-data.sh
+          sh -n module/service.sh
+          sh -n module/unistall.sh
+          sh -n module/customize.sh
+          sh -n module/action.sh
+
+      - uses: actions/setup-java@v3
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Build Module
+        run: |
+        cd module
+        zip -r9 ../VPN-dns-ADsblock.zip . -x '*.git'
+        cd ..
+        unzip -l VPN-dns-ADsblock.zip | tail -n 3
+
+      -uses: actions/upload-artifact@v4
+        with:
+          name: VPN-dns-ADsblock.zip
+          path: VPN-dns-ADsblock.zip
+          if-no-files-found: error
+
